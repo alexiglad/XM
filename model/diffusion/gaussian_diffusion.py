@@ -382,6 +382,7 @@ class GaussianDiffusion:
         denoised_fn=None,
         cond_fn=None,
         model_kwargs=None,
+        temperature=1.0,
     ):
         """
         Sample x_{t-1} from the model at the given timestep.
@@ -413,7 +414,7 @@ class GaussianDiffusion:
         )  # no noise when t == 0
         if cond_fn is not None:
             out["mean"] = self.condition_mean(cond_fn, out, x, t, model_kwargs=model_kwargs)
-        sample = out["mean"] + nonzero_mask * th.exp(0.5 * out["log_variance"]) * noise
+        sample = out["mean"] + nonzero_mask * th.exp(0.5 * out["log_variance"]) * noise * temperature # temperature scales the sampling noise (MAR diffusion loss)
         return {"sample": sample, "pred_xstart": out["pred_xstart"]}
 
     def p_sample_loop(
@@ -427,7 +428,8 @@ class GaussianDiffusion:
         model_kwargs=None,
         device=None,
         progress=False,
-        timestep_start=None
+        timestep_start=None,
+        temperature=1.0,
     ):
         """
         Generate samples from the model.
@@ -458,7 +460,8 @@ class GaussianDiffusion:
             model_kwargs=model_kwargs,
             device=device,
             progress=progress,
-            timestep_start=timestep_start
+            timestep_start=timestep_start,
+            temperature=temperature,
         ):
             final = sample
         return final["sample"]
@@ -475,6 +478,7 @@ class GaussianDiffusion:
         device=None,
         progress=False,
         timestep_start=None,
+        temperature=1.0,
     ):
         """
         Generate samples from the model and yield intermediate samples from
@@ -513,6 +517,7 @@ class GaussianDiffusion:
                     denoised_fn=denoised_fn,
                     cond_fn=cond_fn,
                     model_kwargs=model_kwargs,
+                    temperature=temperature,
                 )
                 yield out
                 img = out["sample"]

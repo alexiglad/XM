@@ -93,8 +93,12 @@ All experiments are launched from `job_scripts/<modality>/`:
 | --- | --- |
 | `img/pretrain_class_conditional/xdit.sh` | XDiffusion (DiT + exploration), class-conditional ImageNet 256×256 |
 | `img/pretrain_class_conditional/xjumpy.sh` | XJumpy, same setup |
+| `img/pretrain_class_conditional/xmeanflow.sh` | XMeanFlow (MeanFlow + exploration), same setup |
+| `img/pretrain_class_conditional/xmar.sh` | XMAR (masked autoregressive + exploration), same setup |
 | `vid/pretrain_wm/xdit_128.sh` | XDiffusion goal-conditioned video world model, 128×128 SSv2 |
 | `vid/pretrain_wm/xjumpy_128.sh` | XJumpy, same setup |
+
+The RAE results do not use this repo---those runs add exploration to the [RAE codebase](https://github.com/bytetriper/RAE) and are released separately at [XRAE](https://github.com/alexiglad/XRAE).
 
 FID and FVD are evaluated online between training epochs via `--run_online_evaluation`.
 
@@ -116,9 +120,10 @@ FID and FVD are evaluated online between training epochs via `--run_online_evalu
 ├── model
 │   ├── diffusion                 # diffusion utilities (from the DiT repo)
 │   ├── diffusion_transformer.py  # DiT backbone
-│   ├── flow                      # flow matching, schedulers, OT coupling
+│   ├── flow                      # flow matching, MeanFlow, schedulers, OT coupling
 │   ├── img                       # class-conditional image models
 │   ├── jumpy.py                  # Jumpy generative model
+│   ├── mar.py                    # MAR backbone and its per-token diffusion loss head
 │   ├── model_utils.py            # shared model code, encoders, model sizes
 │   ├── nlp                       # autoregressive and masked diffusion language models
 │   ├── vid                       # video world models
@@ -134,7 +139,6 @@ Abbreviations used throughout the code are listed in [abbreviations.md](abbrevia
 
 ## Coming Soon
 
-- **The RAE results** do not use this repo---those runs add exploration to the [RAE codebase](https://github.com/bytetriper/RAE), which we will release separately soon.
 - Code for **masked diffusion language models (MDLMs)** and the **control tasks** (Explorative Policy and Explorative World Model) will be open sourced soon as well.
 
 

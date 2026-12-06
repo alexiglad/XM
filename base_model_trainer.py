@@ -38,6 +38,9 @@ from model.vid.jumpy_wm import Jumpy_VID_WM
 
 from model.vid.dit_wm import DiT_VID_WM
 from model.img.dit_cc import DiT_IMG_CC
+from model.img.meanflow_cc import MeanFlow_IMG_CC
+from model.img.mar_cc import MAR_IMG_CC
+from model.img.xar_cc import XAR_IMG_CC
 
 from model.model_utils import center_crop_arr, temporary_ddp_timeout
 from optimization import WarmUpCosineAnnealingLR
@@ -151,6 +154,9 @@ class ModelTrainer(L.LightningModule):
                     self.model = Baseline_Transformer_NLP(self.hparams)
                 else:
                     raise ValueError(f"Modality: {self.hparams.modality} not supported as a base model trainer model as of now")
+            elif self.hparams.model_name in ("meanflow", "mar", "xar"):
+                assert self.hparams.modality == "IMG" and self.hparams.image_task == "class_conditional", f"{self.hparams.model_name} is only implemented for IMG class_conditional"
+                self.model = {"meanflow": MeanFlow_IMG_CC, "mar": MAR_IMG_CC, "xar": XAR_IMG_CC}[self.hparams.model_name](self.hparams)
             elif self.hparams.model_name == "dit":
                 if self.hparams.modality == "VID":
                     if self.hparams.video_task == "gc_world_model":
@@ -214,10 +220,13 @@ class ModelTrainer(L.LightningModule):
             if isinstance(output, tuple):
                 pass # caused bug AttributeError: 'list' object has no attribute 'detach'
             else:
-                run.experiment.log(
-                    {f"activations/{module.name}": wandb.Histogram(output.detach().cpu().float())}, 
-                    step=step
-                )
+                try:
+                    run.experiment.log(
+                        {f"activations/{module.name}": wandb.Histogram(output.detach().cpu().float())},
+                        step=step
+                    )
+                except RuntimeError:
+                    pass # forward-mode AD (e.g. meanflow's jvp) produces tensors with no storage to histogram
 
         return hook
     
@@ -379,7 +388,7 @@ class ModelTrainer(L.LightningModule):
             raise NotImplementedError(f"havent implemented configure optimizers for model {self.hparams.model_name}")
 
     def configure_optimizers_img(self):
-        if self.hparams.model_name in ("dit", "jumpy"):
+        if self.hparams.model_name in ("dit", "jumpy", "meanflow", "mar", "xar"):
             other_params = [param for name, param in self.model.named_parameters() if not name.startswith('ema') and not any(keyword in name for keyword in ['image_encoder'])]
 
             optimizer_parameters = [

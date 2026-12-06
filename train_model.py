@@ -1,5 +1,6 @@
 import os
 from argparse import ArgumentParser
+import tempfile
 import time
 import pytorch_lightning as L
 from pytorch_lightning.strategies import DDPStrategy
@@ -64,6 +65,9 @@ def main(args):
         args.limit_train_batches = 1
 
     os.makedirs("./logs", exist_ok=True)
+    temp_dir = "./logs/temp/"
+    os.makedirs(temp_dir, exist_ok=True)
+    tempfile.tempdir = temp_dir
 
     wandb_logger = None
     if not args.no_wandb: # put this early so can capture text logs later
@@ -289,6 +293,7 @@ def set_trainer(args, wandb_logger, callbacks, stage = "train"):
     val_check_interval = args.val_check_interval if args.val_check_interval == 1.0 else args.val_check_interval * args.accumulate_grad_batches  #NOTE the reason we mult by args.accumulate_grad_batches is because of this bug https://github.com/Lightning-AI/pytorch-lightning/issues/12205
     limit_test_batches = args.limit_test_batches if args.limit_test_batches == 1 else args.limit_test_batches * args.accumulate_grad_batches
     trainer = L.Trainer(
+        default_root_dir=f"./logs/checkpoints/{args.run_name}_{os.environ.get('SLURM_JOBID')}_/preempts",
         accelerator="auto",
         devices = args.gpus,
         num_nodes=args.num_nodes,
@@ -437,6 +442,49 @@ def get_parser():
     parser.add_argument('--ode_step_size', help='', default=0.01, type=float)
 
     parser.add_argument("--use_ot_flow", help="OT-CFM baseline: pair noise/data within each minibatch via exact EMD coupling (torchcfm default; sampled from plan with replacement). currently only wired up for IMG class-conditional dit with velocity supervision", action="store_true", default=False)
+
+    # MEANFLOW ##################################################################
+    # few-step generation by predicting the average velocity over an interval (arXiv:2505.13447)
+
+    parser.add_argument("--meanflow_ratio", help="fraction of samples trained with r != t (the average velocity case); the rest reduce to flow matching", type=float, default=0.25)
+
+    parser.add_argument("--meanflow_time_mu", help="mu of the logit-normal distribution the (t, r) interval endpoints are drawn from", type=float, default=-0.4)
+
+    parser.add_argument("--meanflow_time_sigma", help="sigma of the logit-normal distribution the (t, r) interval endpoints are drawn from", type=float, default=1.0)
+
+    parser.add_argument("--meanflow_adaptive_p", help="exponent of the adaptive loss weight 1/(err + c)^p; must be <= 1 so the weighted loss stays monotonic in the error (otherwise best-of-k would select the wrong candidate)", type=float, default=0.5)
+
+    parser.add_argument("--meanflow_adaptive_c", help="constant in the adaptive loss weight 1/(err + c)^p", type=float, default=1e-3)
+
+    parser.add_argument("--meanflow_inference_steps", help="number of steps taken at inference; 1 is the one-step generation MeanFlow is designed for", type=int, default=1)
+
+    # MAR ##################################################################
+    # masked autoregressive generation with a per token diffusion loss (arXiv:2406.11838)
+
+    parser.add_argument("--mar_diffloss_d", help="number of residual blocks in MAR's diffusion loss MLP", type=int, default=6)
+
+    parser.add_argument("--mar_diffloss_w", help="width of MAR's diffusion loss MLP", type=int, default=1024)
+
+    parser.add_argument("--mar_diffusion_batch_mul", help="how many times each token is repeated (with its own timestep and noise) in the diffusion loss", type=int, default=4)
+
+    parser.add_argument("--mar_num_iter", help="number of autoregressive iterations used to generate an image", type=int, default=64)
+
+    parser.add_argument("--mar_diffusion_sampling_steps", help="number of denoising steps the diffusion loss head takes per token when sampling", type=int, default=100)
+
+    parser.add_argument("--mar_temperature", help="sampling temperature for the diffusion loss head when generating without guidance", type=float, default=0.95)
+
+    parser.add_argument("--mar_xm_axis", help="which latent Explorative Modeling searches over for MAR. token_noise explores the diffusion head's noise independently per token; ar_order explores the autoregressive generation order, which conditions the prediction without defining its target and is scored per image like the other image models", type=str, choices=["token_noise", "ar_order"], default="token_noise")
+
+    parser.add_argument("--mar_dropout", help="attention and projection dropout in MAR's transformer. under --mar_xm_axis ar_order the exploration reruns the transformer, so with --xm_save_mem_mode the masks are seeded per step to stay reproducible and every candidate sees the same ones; without it each candidate draws its own", type=float, default=0.1)
+
+    # XAR ##################################################################
+    # MAR's trunk with a plain per token regression head instead of the diffusion loss. regressing a
+    # continuous token directly fits the mean of its valid values, so this is the mode blurring case
+    # exploration is meant to fix, and the head is conditioned on a continuous latent to search over
+
+    parser.add_argument("--xar_head_width", help="hidden width of XAR's per token regression head", type=int, default=1024)
+
+    parser.add_argument("--xar_head_depth", help="number of hidden layers in XAR's per token regression head", type=int, default=3)
 
     # EXPLORATIVE MODELING ################################################################
 

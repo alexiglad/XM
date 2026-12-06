@@ -728,7 +728,7 @@ def setup_diffusion_transformer(hparams):
         input_size = hparams.image_dims[0] // 8
         in_channels = 4
 
-    dit = DiT(input_size=input_size, patch_size=hparams.patch_size, in_channels=in_channels, hidden_size=hparams.embedding_dim, depth=hparams.num_transformer_blocks, num_heads=hparams.multiheaded_attention_heads, mlp_ratio=hparams.ffn_dim_multiplier, learn_sigma=hparams.learn_sigma)
+    dit = DiT(input_size=input_size, patch_size=hparams.patch_size, in_channels=in_channels, hidden_size=hparams.embedding_dim, depth=hparams.num_transformer_blocks, num_heads=hparams.multiheaded_attention_heads, mlp_ratio=hparams.ffn_dim_multiplier, learn_sigma=hparams.learn_sigma, use_r_embed=hparams.model_name == "meanflow")
     return dit
 
 class TimestepEmbedder(nn.Module):

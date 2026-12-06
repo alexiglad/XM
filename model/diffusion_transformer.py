@@ -71,6 +71,7 @@ class DiT(nn.Module):
         num_heads=16,
         mlp_ratio=4.0,
         learn_sigma=True,
+        use_r_embed=False,
     ):
         super().__init__()
         self.learn_sigma = learn_sigma
@@ -81,6 +82,7 @@ class DiT(nn.Module):
 
         self.x_embedder = PatchEmbed(input_size, patch_size, in_channels, hidden_size, bias=True)
         self.t_embedder = TimestepEmbedder(hidden_size)
+        self.r_embedder = TimestepEmbedder(hidden_size) if use_r_embed else None # second time input, for MeanFlow's interval endpoint
         num_patches = self.x_embedder.num_patches
         # Will use fixed sin-cos embedding:
         self.pos_embed = nn.Parameter(torch.zeros(1, num_patches, hidden_size), requires_grad=False)
@@ -112,6 +114,9 @@ class DiT(nn.Module):
         # Initialize timestep embedding MLP:
         nn.init.normal_(self.t_embedder.mlp[0].weight, std=0.02)
         nn.init.normal_(self.t_embedder.mlp[2].weight, std=0.02)
+        if self.r_embedder is not None:
+            nn.init.normal_(self.r_embedder.mlp[0].weight, std=0.02)
+            nn.init.normal_(self.r_embedder.mlp[2].weight, std=0.02)
 
         # Zero-out adaLN modulation layers in DiT blocks:
         for block in self.blocks:
@@ -139,17 +144,21 @@ class DiT(nn.Module):
         imgs = x.reshape(shape=(x.shape[0], c, h * p, h * p))
         return imgs
 
-    def forward(self, x, t, y = None, return_patches=False): # return patches is for downstream models not using final layer etc
+    def forward(self, x, t, y = None, r = None, return_patches=False): # return patches is for downstream models not using final layer etc
         """
         Forward pass of DiT.
         x: (N, C, H, W) tensor of spatial inputs (images or latent representations of images)
         t: (N,) tensor of diffusion timesteps
         y: (N,D) tensor of conditions (not necessarily labels) or None (no condition, i.e. for denoising)
+        r: (N,) optional second time input (MeanFlow's interval endpoint), requires use_r_embed
         """
 
         x = self.x_embedder(x) + self.pos_embed  # (N, T, D), where T = H * W / patch_size ** 2
         t = self.t_embedder(t)                   # (N, D)
         c = t
+        if r is not None:
+            assert self.r_embedder is not None, "pass use_r_embed=True to condition on a second time input"
+            c = c + self.r_embedder(r)           # (N, D)
         if y is not None:
             c = c + y                                # (N, D)
         for block in self.blocks:

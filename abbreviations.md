@@ -36,3 +36,4 @@
 - cc = class conditional
 - xm = explorative model — in prose say Explorative Models (XMs) or Explorative Modeling, xm_ prefix for variables
 - bok = best of k
+- mar = masked autoregressive

@@ -25,6 +25,20 @@ class LatentRegressionHead(nn.Module):
             d = width
         layers += [nn.Linear(d, target_channels)]
         self.net = nn.Sequential(*layers)
+        self.initialize_weights()
+
+    def initialize_weights(self):
+        # MAR builds its heads after MAR.initialize_weights has already run, so a head has to init
+        # itself. matches SimpleMLPAdaLN: xavier everywhere, and a zeroed output layer so the head
+        # starts at the mean prediction instead of injecting random tokens on the first steps
+        def _basic_init(module):
+            if isinstance(module, nn.Linear):
+                nn.init.xavier_uniform_(module.weight)
+                if module.bias is not None:
+                    nn.init.constant_(module.bias, 0)
+        self.apply(_basic_init)
+        nn.init.constant_(self.net[-1].weight, 0)
+        nn.init.constant_(self.net[-1].bias, 0)
 
     def forward(self, z, latent):
         return self.net(z + self.latent_proj(latent))
